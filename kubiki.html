@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Кубики по порядку</title>
+<meta name="claude:search" content="Игра «пятнашки»: сдвигайте пронумерованные кубики в свободную клетку, пока они не встанут по порядку. Первый уровень 4 на 4, дальше поле растёт.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#e8eefb;--ink:#17223f;--tray:#c9d5f2;--cube:#ffc83d;--edge:#c48a0c;--on:#2b2100;--ok:#3fc58a;--okedge:#23855a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#151c33;--ink:#edf1ff;--tray:#27325a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#151c33;--ink:#edf1ff;--tray:#27325a}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Rubik,system-ui,sans-serif;text-align:center}
+main{max-width:480px;margin:0 auto;padding:24px 16px}
+h1{font-size:clamp(28px,7vw,40px);font-weight:800;margin:0 0 8px}
+#stats{display:flex;justify-content:center;gap:24px;font-weight:600;font-size:18px;margin:16px 0}
+#tray{background:var(--tray);border-radius:16px;padding:6px}
+#board{position:relative;aspect-ratio:1;container-type:inline-size;touch-action:none;user-select:none}
+.cube{position:absolute;border:0;background:none;padding:3px;cursor:pointer;transition:left .12s,top .12s;color:var(--on)}
+.cube span{display:flex;align-items:center;justify-content:center;height:calc(100% - 4px);border-radius:10px;background:var(--cube);box-shadow:0 4px 0 var(--edge);font:800 calc(42cqw / var(--n)) Rubik,system-ui,sans-serif}
+.cube.ok span{background:var(--ok);box-shadow:0 4px 0 var(--okedge)}
+#msg{min-height:28px;font-size:20px;font-weight:600}
+.btn{border:0;border-radius:10px;padding:12px 20px;margin:6px;font:600 16px Rubik,system-ui,sans-serif;background:var(--ink);color:var(--bg);cursor:pointer}
+@media (prefers-reduced-motion:reduce){.cube{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Кубики по порядку</h1>
+<p>Сдвигайте кубики в свободную клетку, пока числа не встанут по порядку. Нажимайте на кубик, проводите пальцем или используйте стрелки.</p>
+<div id="stats"><span id="lvl"></span><span id="moves"></span><span id="best"></span></div>
+<div id="tray"><div id="board"></div></div>
+<p id="msg" aria-live="polite"></p>
+<button class="btn" id="next" hidden>Следующий уровень</button>
+<button class="btn" id="mix">Перемешать заново</button>
+<button class="btn" id="reset">С первого уровня</button>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let level=1,n=4,pos=[],els=[],empty=0,moves=0,over=false,down=null;
+try{level=+localStorage.getItem('slideLevel')||1}catch(e){}
+function getBest(){try{return +localStorage.getItem('slideBest'+level)||0}catch(e){return 0}}
+function store(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+// pos[клетка] = число, 0 = свободно
+function shift(c){const t=pos[c];pos[empty]=t;pos[c]=0;empty=c}
+function neighbors(c){const r=[];if(c%n)r.push(c-1);if(c%n<n-1)r.push(c+1);if(c>=n)r.push(c-n);if(c<n*n-n)r.push(c+n);return r}
+const solved=()=>pos.every((v,i)=>v===(i+1)%(n*n));
+function newGame(){
+  n=level+3;
+  pos=Array.from({length:n*n},(_,i)=>(i+1)%(n*n));empty=n*n-1;
+  // перемешиваем обычными ходами, поэтому решение всегда есть
+  let prev=-1;
+  do{for(let k=0;k<n*n*n*4;k++){const o=neighbors(empty).filter(c=>c!==prev);prev=empty;shift(o[Math.floor(Math.random()*o.length)])}}while(solved());
+  $('board').innerHTML='';$('board').style.setProperty('--n',n);els=[];
+  for(let v=1;v<n*n;v++){
+    const b=document.createElement('button');b.className='cube';b.dataset.v=v;
+    b.innerHTML='<span>'+v+'</span>';b.style.width=b.style.height=100/n+'%';
+    b.onclick=e=>{if(e.detail===0)tap(v)};
+    $('board').appendChild(b);els[v]=b;
+  }
+  moves=0;over=false;$('msg').textContent='';$('next').hidden=true;draw();
+}
+function draw(){
+  pos.forEach((v,i)=>{if(!v)return;const s=els[v].style;s.left=(i%n)*100/n+'%';s.top=Math.floor(i/n)*100/n+'%';els[v].classList.toggle('ok',v===i+1)});
+  const best=getBest();
+  $('lvl').textContent='Уровень '+level+' ('+n+'×'+n+')';$('moves').textContent='Ходов: '+moves;$('best').textContent='Рекорд: '+(best||'нет');
+}
+function after(){
+  if(solved()){
+    over=true;const best=getBest();if(!best||moves<best)store('slideBest'+level,moves);
+    store('slideLevel',level+1);$('msg').textContent='Уровень пройден!';$('next').hidden=false;
+  }
+  draw();
+}
+// нажатый кубик в одном ряду или столбце со свободной клеткой сдвигает весь отрезок
+function tap(v){
+  if(over)return;
+  const c=pos.indexOf(v);let step;
+  if(Math.floor(c/n)===Math.floor(empty/n))step=Math.sign(c-empty);
+  else if(c%n===empty%n)step=Math.sign(c-empty)*n;
+  else return;
+  while(empty!==c){shift(empty+step);moves++}
+  after();
+}
+// dx, dy: куда движется кубик
+function slide(dx,dy){
+  if(over)return;
+  const x=empty%n-dx,y=Math.floor(empty/n)-dy;
+  if(x<0||y<0||x>=n||y>=n)return;
+  shift(y*n+x);moves++;after();
+}
+$('board').onpointerdown=e=>{const b=e.target.closest('.cube');down={x:e.clientX,y:e.clientY,v:b?+b.dataset.v:0};$('board').setPointerCapture(e.pointerId)};
+$('board').onpointerup=e=>{
+  if(!down)return;
+  const dx=e.clientX-down.x,dy=e.clientY-down.y;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<20){if(down.v)tap(down.v)}
+  else if(Math.abs(dx)>Math.abs(dy))slide(Math.sign(dx),0);else slide(0,Math.sign(dy));
+  down=null;
+};
+$('board').onpointercancel=()=>down=null;
+addEventListener('keydown',e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(d){e.preventDefault();slide(...d)}});
+$('next').onclick=()=>{level++;newGame()};
+$('mix').onclick=newGame;
+$('reset').onclick=()=>{level=1;store('slideLevel',1);newGame()};
+newGame();
+</script>
+</body>
+</html>
